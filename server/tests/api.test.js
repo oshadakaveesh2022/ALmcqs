@@ -39,7 +39,8 @@ describe('A/L MCQ Platform API Integration Tests', () => {
 
   before(async () => {
     mongod = await MongoMemoryServer.create();
-    await mongoose.connect(mongod.getUri());
+    process.env.MONGODB_URI = mongod.getUri();
+    await mongoose.connect(process.env.MONGODB_URI);
     server = http.createServer(app);
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     const { port } = server.address();
@@ -65,6 +66,13 @@ describe('A/L MCQ Platform API Integration Tests', () => {
     const res = await request('GET', '/api/health');
     assert.equal(res.status, 200);
     assert.equal(res.data.status, 'ok');
+  });
+
+  test('GET / returns API status without requiring a database', async () => {
+    const res = await request('GET', '/');
+    assert.equal(res.status, 200);
+    assert.equal(res.data.success, true);
+    assert.equal(res.data.health, '/api/health');
   });
 
   test('Admin login & Stream/Subject/Lesson/Question CRUD', async () => {
