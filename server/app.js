@@ -65,14 +65,7 @@ app.use('/api/quiz', quizRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/feedback', feedbackRoutes);
-// Serve React build in production (same origin => cookies work)
-if (process.env.NODE_ENV === 'production') {
-  const clientDist = path.join(__dirname, '..', 'client', 'dist');
-  app.use(express.static(clientDist));
-  app.get(/^\/(?!api|uploads).*/, (req, res) => {
-    res.sendFile(path.join(clientDist, 'index.html'));
-  });
-}
+
 // 404 handler for unknown API routes
 app.use((req, res) => {
   res.status(404).json({
