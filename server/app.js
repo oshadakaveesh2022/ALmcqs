@@ -5,6 +5,8 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const path = require('path');
 
+const connectDB = require('./config/db');
+
 const authRoutes = require('./routes/authRoutes');
 const streamRoutes = require('./routes/streamRoutes');
 const subjectRoutes = require('./routes/subjectRoutes');
@@ -36,6 +38,23 @@ app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
+// Health check (no DB needed)
+app.get('/api/health', (req, res) => {
+  res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// Serverless: make sure the DB is connected before any route runs.
+// connectDB() reuses the existing connection, so this is cheap after the first request.
+app.use(async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    console.error('DB connection error:', err.message);
+    res.status(503).json({ success: false, message: `Database connection failed: ${err.message}` });
+  }
+});
+
 // Rate limiter on auth endpoints
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -49,11 +68,6 @@ const feedbackRoutes = require('./routes/feedbackRoutes');
 
 // Static uploads folder for question images
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
-
-// Health check
-app.get('/api/health', (req, res) => {
-  res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
-});
 
 // API Routes
 app.use('/api/auth', authLimiter, authRoutes);

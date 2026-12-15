@@ -1,14 +1,20 @@
 require('dotenv').config();
-const connectDB = require('./config/db');
 const app = require('./app');
 
-const PORT = process.env.PORT || 5000;
+// Local ekata witharai server eka start karanne
+if (require.main === module) {
+  const connectDB = require('./config/db');
+  const PORT = process.env.PORT || 5000;
 
-const startServer = async () => {
-  await connectDB();
-  app.listen(PORT, () => {
-    console.log(`A/L MCQ Platform Server running on http://localhost:${PORT}`);
-  });
-};
+  connectDB()
+    .then(() => {
+      app.listen(PORT, () => {
+        console.log(`A/L MCQ Platform Server running on http://localhost:${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error('DB connection failed:', err.message);
+      process.exit(1);
+    });
+}
 
-startServer();
