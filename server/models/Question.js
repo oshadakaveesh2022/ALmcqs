@@ -17,7 +17,12 @@ const questionSchema = new mongoose.Schema(
       ref: 'Lesson',
       required: [true, 'Lesson is required'],
     },
-        subTopics: [{ type: String, trim: true, maxlength: 160 }],
+    subTopic: {
+      type: String,
+      trim: true,
+      maxlength: 160,
+      default: '',
+    },
     questionText: {
       type: String,
       required: [true, 'Question text is required'],

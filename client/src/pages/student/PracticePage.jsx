@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Circle,
   BookOpen,
+  Bookmark,
 } from 'lucide-react';
 import api, { getErrorMessage } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -39,6 +40,9 @@ export default function PracticePage() {
     searchParams.get('lesson') || ''
   );
   const [selectedSubTopic, setSelectedSubTopic] = useState('');
+  const [wrongAnswersOnly, setWrongAnswersOnly] = useState(
+    searchParams.get('wrong') === 'true'
+  );
   const subTopics = lessons.find((l) => l._id === selectedLesson)?.subTopics || [];
   const activeSubTopic = subTopics.includes(selectedSubTopic) ? selectedSubTopic : '';
   const [questionCount, setQuestionCount] = useState(10);
@@ -58,6 +62,8 @@ export default function PracticePage() {
   const [submittingQuiz, setSubmittingQuiz] = useState(false);
   const [progressSaveStatus, setProgressSaveStatus] = useState('saved');
   const [progressReady, setProgressReady] = useState(false);
+  const [bookmarkedQuestionIds, setBookmarkedQuestionIds] = useState(new Set());
+  const [bookmarkBusy, setBookmarkBusy] = useState(false);
   const hasAutoSubmitted = useRef(false);
   const progressSaveVersion = useRef(0);
   const progressSaveRequest = useRef(Promise.resolve());
@@ -101,6 +107,13 @@ export default function PracticePage() {
       })
       .catch((err) => toast.error(getErrorMessage(err)))
       .finally(() => setRestoringQuiz(false));
+  }, []);
+
+  useEffect(() => {
+    api
+      .get('/bookmarks/ids')
+      .then(({ data }) => setBookmarkedQuestionIds(new Set(data.questionIds || [])))
+      .catch((err) => toast.error(getErrorMessage(err)));
   }, []);
 
   // Load subjects when stream changes
@@ -150,12 +163,37 @@ export default function PracticePage() {
     });
     if (selectedLesson) params.append('lesson', selectedLesson);
     if (activeSubTopic) params.append('subTopic', activeSubTopic);
+    if (wrongAnswersOnly) params.append('wrongAnswersOnly', 'true');
 
     api
       .get(`/questions/count?${params.toString()}`)
       .then((res) => setAvailableCount(res.data.count || 0))
       .catch(() => setAvailableCount(0));
-  }, [selectedStream, selectedSubject, selectedLesson, activeSubTopic]);
+  }, [selectedStream, selectedSubject, selectedLesson, activeSubTopic, wrongAnswersOnly]);
+
+  const handleToggleBookmark = async (questionId) => {
+    if (bookmarkBusy) return;
+    setBookmarkBusy(true);
+    try {
+      if (bookmarkedQuestionIds.has(questionId)) {
+        await api.delete(`/bookmarks/${questionId}`);
+        setBookmarkedQuestionIds((current) => {
+          const next = new Set(current);
+          next.delete(questionId);
+          return next;
+        });
+        toast.success('Question removed from bookmarks.');
+      } else {
+        await api.post(`/bookmarks/${questionId}`);
+        setBookmarkedQuestionIds((current) => new Set(current).add(questionId));
+        toast.success('Question saved to bookmarks.');
+      }
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setBookmarkBusy(false);
+    }
+  };
 
   const handleSubmitQuiz = useCallback(async () => {
     if (!attempt || submittingQuiz) return;
@@ -249,6 +287,7 @@ export default function PracticePage() {
         subTopic: activeSubTopic,
         questionCount: Math.min(Number(questionCount), availableCount),
         timeLimitMinutes: timeLimitMinutes ? Number(timeLimitMinutes) : null,
+        wrongAnswersOnly,
       });
 
       setAttempt(data.attempt);
@@ -331,9 +370,25 @@ export default function PracticePage() {
                 <span className="px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold">
                   Question {currentIndex + 1} of {questions.length}
                 </span>
-                <span className="text-xs font-medium text-slate-500">
-                  Difficulty: {currentQ.difficulty}
-                </span>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs font-medium text-slate-500">
+                    Difficulty: {currentQ.difficulty}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleBookmark(currentQ._id)}
+                    disabled={bookmarkBusy}
+                    aria-pressed={bookmarkedQuestionIds.has(currentQ._id)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50 ${
+                      bookmarkedQuestionIds.has(currentQ._id)
+                        ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                        : 'bg-slate-50 text-slate-600 border border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Bookmark className="w-3.5 h-3.5" />
+                    {bookmarkedQuestionIds.has(currentQ._id) ? 'Saved' : 'Save'}
+                  </button>
+                </div>
               </div>
               <p
                 className={`mb-3 text-xs ${
@@ -568,6 +623,22 @@ export default function PracticePage() {
             ))}
           </select>
         </div>
+        <label className="flex items-start gap-3 p-4 rounded-xl border border-amber-200 bg-amber-50/60 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={wrongAnswersOnly}
+            onChange={(e) => setWrongAnswersOnly(e.target.checked)}
+            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+          />
+          <span>
+            <span className="block text-sm font-semibold text-slate-800">
+              Practice questions I answered incorrectly
+            </span>
+            <span className="mt-0.5 block text-xs text-slate-600">
+              Only questions you previously answered wrong in completed quizzes will be included.
+            </span>
+          </span>
+        </label>
         {subTopics.length > 0 && (
           <div className="flex flex-wrap gap-2">
             {['', ...subTopics].map((s) => (
@@ -626,7 +697,9 @@ export default function PracticePage() {
         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
           <div className="flex items-center gap-2.5 text-sm text-slate-700">
             <BookOpen className="w-4 h-4 text-indigo-600" />
-            <span>Available Published MCQs:</span>
+            <span>
+              {wrongAnswersOnly ? 'Available Incorrect Questions:' : 'Available Published MCQs:'}
+            </span>
           </div>
           <span
             className={`text-sm font-bold ${availableCount > 0 ? 'text-teal-700' : 'text-rose-600'
@@ -642,7 +715,13 @@ export default function PracticePage() {
           className="w-full flex items-center justify-center gap-2 py-3 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition-colors disabled:opacity-50"
         >
           <Play className="w-4 h-4" />
-          <span>{startingQuiz ? 'Preparing Quiz...' : 'Start MCQ Practice'}</span>
+          <span>
+            {startingQuiz
+              ? 'Preparing Quiz...'
+              : wrongAnswersOnly
+                ? 'Practice Wrong Answers'
+                : 'Start MCQ Practice'}
+          </span>
         </button>
       </form>
     </div>

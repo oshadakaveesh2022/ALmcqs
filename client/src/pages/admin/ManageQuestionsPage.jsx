@@ -8,6 +8,7 @@ import {
   HelpCircle,
   Image as ImageIcon,
   X,
+  Upload,
 } from 'lucide-react';
 import api, { getErrorMessage } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
@@ -15,6 +16,7 @@ import LoadingSpinner from '../../components/LoadingSpinner';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import MathText from '../../components/MathText';
 import EmptyState from '../../components/EmptyState';
+import BulkQuestionUploadModal from './BulkQuestionUploadModal';
 
 const OPTION_LABELS = ['A', 'B', 'C', 'D'];
 
@@ -52,6 +54,7 @@ export default function ManageQuestionsPage() {
 
   // Modal / Form state
   const [showForm, setShowForm] = useState(false);
+  const [showBulkUpload, setShowBulkUpload] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(emptyForm);
   const [showPreview, setShowPreview] = useState(false);
@@ -221,14 +224,24 @@ export default function ManageQuestionsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold"
-        >
-          <Plus className="w-4 h-4" />
-          <span>New MCQ Question</span>
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setShowBulkUpload(true)}
+            className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100"
+          >
+            <Upload className="h-4 w-4" />
+            <span>Bulk Upload CSV</span>
+          </button>
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
+          >
+            <Plus className="h-4 w-4" />
+            <span>New MCQ Question</span>
+          </button>
+        </div>
       </div>
 
       {/* Filters */}
@@ -395,6 +408,19 @@ export default function ManageQuestionsPage() {
       )}
 
       {/* Create / Edit Question Modal */}
+      {showBulkUpload && (
+        <BulkQuestionUploadModal
+          streams={streams}
+          subjects={subjects}
+          lessons={lessons}
+          onClose={() => setShowBulkUpload(false)}
+          onUploaded={() => {
+            setShowBulkUpload(false);
+            fetchQuestions();
+          }}
+        />
+      )}
+
       {showForm && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-5">

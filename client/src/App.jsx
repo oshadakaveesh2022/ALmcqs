@@ -29,6 +29,7 @@ import QuizAttemptsPage from './pages/admin/QuizAttemptsPage';
 import AdminSettingsPage from './pages/admin/AdminSettingsPage';
 import FeedbackPage from './pages/student/FeedbackPage';
 import ManageFeedbackPage from './pages/admin/ManageFeedbackPage';
+import BookmarksPage from './pages/student/BookmarksPage';
 
 function RootRedirect() {
   const { user, loading } = useAuth();
@@ -70,6 +71,7 @@ export default function App() {
               <Route path="/history" element={<HistoryPage mode="history" />} />
               <Route path="/profile" element={<ProfilePage />} />
               <Route path="/feedback" element={<FeedbackPage />} />
+              <Route path="/bookmarks" element={<BookmarksPage />} />
             </Route>
 
             {/* Admin Routes */}

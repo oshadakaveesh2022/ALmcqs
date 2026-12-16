@@ -10,6 +10,7 @@ import {
   Sparkles,
   ArrowRight,
   Clock,
+  RotateCcw,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -61,6 +62,9 @@ export default function StudentDashboardPage() {
     { name: 'Incorrect', value: analytics?.totalIncorrect || 0 },
     { name: 'Unanswered', value: analytics?.totalUnanswered || 0 },
   ].filter((d) => d.value > 0);
+  const subjectWithMistakes = analytics?.subjectPerformance?.find(
+    (subject) => subject.incorrect > 0,
+  );
 
   return (
     <div className="space-y-6">
@@ -78,13 +82,26 @@ export default function StudentDashboardPage() {
             Track your A/L MCQ accuracy, identify weak topics, and practice past-paper style questions.
           </p>
         </div>
-        <Link
-          to="/practice"
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-sm font-semibold transition-colors shrink-0"
-        >
-          <Play className="w-4 h-4" />
-          <span>Start MCQ Practice</span>
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to="/practice"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-sm font-semibold transition-colors shrink-0"
+          >
+            <Play className="w-4 h-4" />
+            <span>Start MCQ Practice</span>
+          </Link>
+          {analytics?.totalIncorrect > 0 && (
+            <Link
+              to={`/practice?wrong=true${
+                subjectWithMistakes ? `&subject=${subjectWithMistakes.subjectId}` : ''
+              }`}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-sm font-semibold transition-colors shrink-0"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>Practice Wrong Answers</span>
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* KPI Cards */}

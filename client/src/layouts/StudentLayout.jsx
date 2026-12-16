@@ -12,6 +12,7 @@ import {
   X,
   GraduationCap,
   MessageSquare,
+  Bookmark,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -23,6 +24,7 @@ const navItems = [
   { to: '/results', label: 'My Results', icon: Award },
   { to: '/history', label: 'Practice History', icon: History },
   { to: '/feedback', label: 'Feedback', icon: MessageSquare },
+  { to: '/bookmarks', label: 'Saved Questions', icon: Bookmark },
   { to: '/profile', label: 'Profile', icon: User },
 ];
 

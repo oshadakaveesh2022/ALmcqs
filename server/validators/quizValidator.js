@@ -24,6 +24,10 @@ const startQuizValidator = [
     .optional({ nullable: true, checkFalsy: true })
     .isInt({ min: 1, max: 180 })
     .withMessage('Time limit must be between 1 and 180 minutes'),
+  body('wrongAnswersOnly')
+    .optional()
+    .isBoolean()
+    .withMessage('Wrong answers only must be true or false'),
 ];
 
 const submitQuizValidator = [

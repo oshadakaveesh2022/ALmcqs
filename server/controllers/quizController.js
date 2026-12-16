@@ -1,14 +1,21 @@
 const mongoose = require("mongoose");
 const Question = require("../models/Question");
 const QuizAttempt = require("../models/QuizAttempt");
+const getIncorrectQuestionIds = require("../utils/getIncorrectQuestionIds");
 
 // @desc    Start a new MCQ practice quiz
 // @route   POST /api/quiz/start
 // @access  Private (Student/Admin)
 exports.startQuiz = async (req, res, next) => {
   try {
-    const { stream, subject, lesson, questionCount, timeLimitMinutes } =
-      req.body;
+    const {
+      stream,
+      subject,
+      lesson,
+      questionCount,
+      timeLimitMinutes,
+      wrongAnswersOnly,
+    } = req.body;
 
     const matchFilter = {
       stream: new mongoose.Types.ObjectId(stream),
@@ -23,11 +30,24 @@ exports.startQuiz = async (req, res, next) => {
     if (lesson && req.body.subTopic)
       matchFilter.subTopic = String(req.body.subTopic);
 
+    if (wrongAnswersOnly) {
+      const incorrectQuestionIds = await getIncorrectQuestionIds(req.user._id);
+      if (incorrectQuestionIds.length === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "You do not have any incorrectly answered questions to practice yet.",
+        });
+      }
+      matchFilter._id = { $in: incorrectQuestionIds };
+    }
+
     const availableCount = await Question.countDocuments(matchFilter);
     if (availableCount === 0) {
       return res.status(404).json({
         success: false,
-        message: "No published MCQ questions found for the selected criteria.",
+        message: wrongAnswersOnly
+          ? "No incorrectly answered questions are available for this selection."
+          : "No published MCQ questions found for the selected criteria.",
       });
     }
 

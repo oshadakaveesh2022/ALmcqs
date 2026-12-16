@@ -120,6 +120,75 @@ describe('A/L MCQ Platform API Integration Tests', () => {
     });
     assert.equal(qRes.status, 201);
     questionId = qRes.data.question._id;
+
+    const bulkRes = await request('POST', '/api/questions/bulk', {
+      cookie: adminCookie,
+      body: {
+        stream: streamId,
+        subject: subjectId,
+        lesson: lessonId,
+        questions: [
+          {
+            questionText: 'CSV batch fixture',
+            options: ['A', 'B', 'C', 'D'],
+            correctAnswer: 0,
+            explanation: 'Bulk import test explanation.',
+            difficulty: 'Easy',
+          },
+        ],
+      },
+    });
+    assert.equal(bulkRes.status, 201);
+    assert.equal(bulkRes.data.insertedCount, 1);
+
+    const importedRes = await request(
+      'GET',
+      '/api/questions?search=CSV%20batch%20fixture',
+      { cookie: adminCookie },
+    );
+    assert.equal(importedRes.data.questions.length, 1);
+    assert.equal(importedRes.data.questions[0].status, 'draft');
+    const importedQuestionId = importedRes.data.questions[0]._id;
+
+    const invalidBulkRes = await request('POST', '/api/questions/bulk', {
+      cookie: adminCookie,
+      body: {
+        stream: streamId,
+        subject: subjectId,
+        lesson: lessonId,
+        questions: [
+          {
+            questionText: 'Should not be inserted',
+            options: ['A', 'B', 'C', 'D'],
+            correctAnswer: 0,
+            explanation: 'This row should roll back with the invalid row.',
+            status: 'draft',
+          },
+          {
+            questionText: '',
+            options: ['A', 'B', 'C', 'D'],
+            correctAnswer: 0,
+            explanation: 'Invalid question text.',
+          },
+        ],
+      },
+    });
+    assert.equal(invalidBulkRes.status, 400);
+    assert.equal(invalidBulkRes.data.errors[0].row, 3);
+
+    const afterInvalidBulkRes = await request(
+      'GET',
+      '/api/questions?search=Should%20not%20be%20inserted',
+      { cookie: adminCookie },
+    );
+    assert.equal(afterInvalidBulkRes.data.questions.length, 0);
+
+    const removeFixtureRes = await request(
+      'DELETE',
+      `/api/questions/${importedQuestionId}`,
+      { cookie: adminCookie },
+    );
+    assert.equal(removeFixtureRes.status, 200);
   });
 
   test('Student registration, duplicate email check, and RBAC enforcement', async () => {
@@ -172,6 +241,45 @@ describe('A/L MCQ Platform API Integration Tests', () => {
       cookie: studentCookie,
     });
     assert.equal(adminAnalyticsRes.status, 403);
+
+    const bulkQuestionRes = await request('POST', '/api/questions/bulk', {
+      cookie: studentCookie,
+      body: {},
+    });
+    assert.equal(bulkQuestionRes.status, 403);
+  });
+
+  test('Students can save and remove bookmarks without exposing answer keys', async () => {
+    const saveRes = await request('POST', `/api/bookmarks/${questionId}`, {
+      cookie: studentCookie,
+    });
+    assert.equal(saveRes.status, 200);
+    assert.equal(saveRes.data.bookmarked, true);
+
+    const duplicateSaveRes = await request(
+      'POST',
+      `/api/bookmarks/${questionId}`,
+      { cookie: studentCookie },
+    );
+    assert.equal(duplicateSaveRes.status, 200);
+
+    const listRes = await request('GET', '/api/bookmarks', {
+      cookie: studentCookie,
+    });
+    assert.equal(listRes.status, 200);
+    assert.equal(listRes.data.bookmarks.length, 1);
+    assert.equal(listRes.data.bookmarks[0].question.correctAnswer, undefined);
+    assert.equal(listRes.data.bookmarks[0].question.explanation, undefined);
+
+    const otherStudentListRes = await request('GET', '/api/bookmarks/ids', {
+      cookie: otherStudentCookie,
+    });
+    assert.deepEqual(otherStudentListRes.data.questionIds, []);
+
+    const removeRes = await request('DELETE', `/api/bookmarks/${questionId}`, {
+      cookie: studentCookie,
+    });
+    assert.equal(removeRes.data.bookmarked, false);
   });
 
   test('Quiz start hides answers, submit scores on backend & blocks duplicates', async () => {
@@ -262,12 +370,52 @@ describe('A/L MCQ Platform API Integration Tests', () => {
       cookie: studentCookie,
       body: {
         attemptId,
-        answers: [{ questionId, selectedOption: 1 }],
+        answers: [{ questionId, selectedOption: 0 }],
       },
     });
     assert.equal(submitRes.status, 200);
-    assert.equal(submitRes.data.summary.correctCount, 1);
-    assert.equal(submitRes.data.summary.percentage, 100);
+    assert.equal(submitRes.data.summary.correctCount, 0);
+    assert.equal(submitRes.data.summary.percentage, 0);
+
+    const wrongCountRes = await request(
+      'GET',
+      `/api/questions/count?stream=${streamId}&subject=${subjectId}&wrongAnswersOnly=true`,
+      { cookie: studentCookie },
+    );
+    assert.equal(wrongCountRes.status, 200);
+    assert.equal(wrongCountRes.data.count, 1);
+    const otherStudentWrongCountRes = await request(
+      'GET',
+      `/api/questions/count?stream=${streamId}&subject=${subjectId}&wrongAnswersOnly=true`,
+      { cookie: otherStudentCookie },
+    );
+    assert.equal(otherStudentWrongCountRes.data.count, 0);
+
+    const wrongPracticeRes = await request('POST', '/api/quiz/start', {
+      cookie: studentCookie,
+      body: {
+        stream: streamId,
+        subject: subjectId,
+        lesson: lessonId,
+        questionCount: 5,
+        wrongAnswersOnly: true,
+      },
+    });
+    assert.equal(wrongPracticeRes.status, 201);
+    assert.equal(wrongPracticeRes.data.questions.length, 1);
+    assert.equal(wrongPracticeRes.data.questions[0]._id, questionId);
+    assert.equal(wrongPracticeRes.data.questions[0].correctAnswer, undefined);
+    const wrongPracticeAttemptId = wrongPracticeRes.data.attempt._id;
+
+    const wrongPracticeSubmitRes = await request('POST', '/api/quiz/submit', {
+      cookie: studentCookie,
+      body: {
+        attemptId: wrongPracticeAttemptId,
+        answers: [{ questionId, selectedOption: 1 }],
+      },
+    });
+    assert.equal(wrongPracticeSubmitRes.status, 200);
+    assert.equal(wrongPracticeSubmitRes.data.summary.correctCount, 1);
 
     const completedResumeRes = await request('GET', '/api/quiz/resume', {
       cookie: studentCookie,
@@ -305,8 +453,8 @@ describe('A/L MCQ Platform API Integration Tests', () => {
       cookie: studentCookie,
     });
     assert.equal(stuAnalytics.status, 200);
-    assert.equal(stuAnalytics.data.analytics.totalQuizzes, 1);
-    assert.equal(stuAnalytics.data.analytics.overallAccuracy, 100);
+    assert.equal(stuAnalytics.data.analytics.totalQuizzes, 2);
+    assert.equal(stuAnalytics.data.analytics.overallAccuracy, 50);
 
     const admAnalytics = await request('GET', '/api/analytics/admin', {
       cookie: adminCookie,
@@ -314,6 +462,6 @@ describe('A/L MCQ Platform API Integration Tests', () => {
     assert.equal(admAnalytics.status, 200);
     assert.equal(admAnalytics.data.analytics.totalStudents, 2);
     assert.equal(admAnalytics.data.analytics.totalQuestions, 1);
-    assert.equal(admAnalytics.data.analytics.totalQuizzesAttempted, 1);
+    assert.equal(admAnalytics.data.analytics.totalQuizzesAttempted, 2);
   });
 });

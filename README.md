@@ -8,6 +8,8 @@ A full-stack MERN (MongoDB, Express.js, React.js, Node.js) web application built
   - Secure JWT authentication via HTTP-only cookies (Register, Login, Forgot/Reset Password, Profile management)
   - A/L Stream & Subject selection (Biological Science, Physical Science, Commerce, Arts, Technology)
   - Interactive MCQ Practice System with question navigator, optional countdown timer, answer changing before submission, and backend-enforced scoring
+  - Resume in-progress quizzes with saved answers and question position
+  - Practice previously incorrect questions and bookmark questions for later review
   - Detailed Results & Explanations (revealed strictly after submission) with KaTeX mathematical and scientific formula rendering
   - Student Dashboard with Recharts analytics (performance over time, subject-wise accuracy, weak subjects, recommended subjects)
   - Practice History & Results archive
@@ -17,7 +19,12 @@ A full-stack MERN (MongoDB, Express.js, React.js, Node.js) web application built
   - Platform analytics dashboard (total students, active students, question bank stats, quiz attempts)
   - Dynamic CRUD for Streams, Subjects, Lessons, and MCQ Questions
   - Question management with KaTeX live preview, difficulty levels (`Easy`, `Medium`, `Hard`), `published`/`draft` status, optional image attachments, and search/filtering
+  - Bulk question import from a CSV template with row validation and draft-by-default imports
   - Student management (activate/deactivate accounts) & Quiz Attempts monitor
+
+### Admin CSV Question Import
+
+Select a stream, subject, and lesson, then upload a CSV with `questionText`, `optionA`, `optionB`, `optionC`, `optionD`, `correctAnswer`, and `explanation` columns. `difficulty`, `status`, and `subTopic` are optional; imported questions default to `Medium` difficulty and `draft` status. Use the downloadable template in the Admin Questions page. CSV imports support text questions only; add diagrams through the regular question editor.
 
 ## Tech Stack
 
@@ -43,8 +50,8 @@ al-mcq-platform/
 │       ├── layouts/          # StudentLayout, AdminLayout
 │       ├── pages/
 │       │   ├── auth/         # Login, Register, ForgotPassword, ResetPassword
-│       │   ├── student/      # Dashboard, PracticePage, SubjectsPage, HistoryPage, QuizResultPage, ProfilePage
-│       │   └── admin/        # AdminDashboard, ManageStudents, ManageStreams, ManageSubjects, ManageLessons, ManageQuestions, QuizAttempts, AdminSettings
+│       │   ├── student/      # Dashboard, PracticePage, SubjectsPage, HistoryPage, QuizResultPage, BookmarksPage, ProfilePage
+│       │   └── admin/        # AdminDashboard, ManageStudents, ManageStreams, ManageSubjects, ManageLessons, ManageQuestions, BulkQuestionUpload, QuizAttempts, AdminSettings
 │       ├── services/         # Axios API client
 │       ├── App.jsx
 │       └── main.jsx

@@ -58,4 +58,13 @@ const questionValidator = [
     .withMessage('Status must be published or draft'),
 ];
 
-module.exports = { questionValidator };
+const bulkQuestionValidator = [
+  body('stream').isMongoId().withMessage('Invalid stream ID'),
+  body('subject').isMongoId().withMessage('Invalid subject ID'),
+  body('lesson').isMongoId().withMessage('Invalid lesson ID'),
+  body('questions')
+    .isArray({ min: 1, max: 500 })
+    .withMessage('Upload between 1 and 500 questions at a time'),
+];
+
+module.exports = { questionValidator, bulkQuestionValidator };

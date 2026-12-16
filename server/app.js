@@ -17,6 +17,7 @@ const questionRoutes = require('./routes/questionRoutes');
 const quizRoutes = require('./routes/quizRoutes');
 const analyticsRoutes = require('./routes/analyticsRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const bookmarkRoutes = require('./routes/bookmarkRoutes');
 
 const { errorHandler } = require('./middleware/errorHandler');
 
@@ -36,7 +37,7 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '3mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
@@ -89,6 +90,7 @@ app.use('/api/quiz', quizRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/feedback', feedbackRoutes);
+app.use('/api/bookmarks', bookmarkRoutes);
 
 // 404 handler for unknown API routes
 app.use((req, res) => {
