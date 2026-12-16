@@ -87,6 +87,153 @@ exports.startQuiz = async (req, res, next) => {
   }
 };
 
+// @desc    Get the student's active quiz with saved progress
+// @route   GET /api/quiz/resume
+// @access  Private
+exports.getInProgressQuiz = async (req, res, next) => {
+  try {
+    const attempt = await QuizAttempt.findOne({
+      student: req.user._id,
+      status: "in_progress",
+    })
+      .sort({ createdAt: -1 })
+      .populate("stream", "name")
+      .populate("subject", "name code")
+      .populate("lesson", "title");
+
+    if (!attempt) {
+      return res.status(200).json({ success: true, attempt: null });
+    }
+
+    const questionDocs = await Question.find({
+      _id: { $in: attempt.questions },
+    }).select("questionText image options difficulty lesson");
+    const questionMap = new Map(
+      questionDocs.map((question) => [String(question._id), question]),
+    );
+    const questions = attempt.questions
+      .map((questionId) => questionMap.get(String(questionId)))
+      .filter(Boolean);
+
+    const answers = attempt.selectedAnswers.reduce((result, answer) => {
+      if (answer.selectedOption !== null && answer.selectedOption !== undefined) {
+        result[String(answer.question)] = answer.selectedOption;
+      }
+      return result;
+    }, {});
+
+    const remainingTimeSeconds = attempt.timeLimitSeconds
+      ? Math.max(
+          0,
+          attempt.timeLimitSeconds -
+            Math.ceil((Date.now() - new Date(attempt.startedAt).getTime()) / 1000),
+        )
+      : null;
+
+    return res.status(200).json({
+      success: true,
+      attempt: {
+        _id: attempt._id,
+        stream: attempt.stream,
+        subject: attempt.subject,
+        lesson: attempt.lesson,
+        totalQuestions: attempt.totalQuestions,
+        timeLimitSeconds: attempt.timeLimitSeconds,
+        startedAt: attempt.startedAt,
+        currentQuestionIndex: Math.min(
+          attempt.currentQuestionIndex,
+          Math.max(questions.length - 1, 0),
+        ),
+        remainingTimeSeconds,
+      },
+      questions,
+      answers,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Save a student's in-progress quiz answers and question position
+// @route   PUT /api/quiz/progress/:id
+// @access  Private
+exports.saveQuizProgress = async (req, res, next) => {
+  try {
+    const attempt = await QuizAttempt.findById(req.params.id);
+    if (!attempt) {
+      return res.status(404).json({
+        success: false,
+        message: "Quiz attempt not found.",
+      });
+    }
+
+    if (String(attempt.student) !== String(req.user._id)) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to update this quiz attempt.",
+      });
+    }
+
+    if (attempt.status !== "in_progress") {
+      return res.status(400).json({
+        success: false,
+        message: "This quiz is no longer in progress.",
+      });
+    }
+
+    const { answers, currentQuestionIndex } = req.body;
+    const questionIds = new Set(attempt.questions.map(String));
+    const savedAnswers = new Map();
+
+    for (const answer of answers) {
+      if (!questionIds.has(String(answer.questionId))) {
+        return res.status(400).json({
+          success: false,
+          message: "An answer does not belong to this quiz.",
+        });
+      }
+
+      const selectedOption =
+        answer.selectedOption === null ? null : Number(answer.selectedOption);
+      if (
+        selectedOption !== null &&
+        (!Number.isInteger(selectedOption) || selectedOption < 0 || selectedOption > 3)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Selected option must be between 0 and 3.",
+        });
+      }
+
+      if (selectedOption === null) {
+        savedAnswers.delete(String(answer.questionId));
+      } else {
+        savedAnswers.set(String(answer.questionId), selectedOption);
+      }
+    }
+
+    if (currentQuestionIndex >= attempt.totalQuestions) {
+      return res.status(400).json({
+        success: false,
+        message: "Current question index is outside this quiz.",
+      });
+    }
+
+    attempt.selectedAnswers = attempt.questions
+      .filter((questionId) => savedAnswers.has(String(questionId)))
+      .map((questionId) => ({
+        question: questionId,
+        selectedOption: savedAnswers.get(String(questionId)),
+      }));
+    attempt.currentQuestionIndex = currentQuestionIndex;
+    await attempt.save();
+
+    return res.status(200).json({ success: true });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // @desc    Submit a quiz attempt and calculate score on backend
 // @route   POST /api/quiz/submit
 // @access  Private

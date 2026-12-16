@@ -45,6 +45,7 @@ export default function PracticePage() {
   const [timeLimitMinutes, setTimeLimitMinutes] = useState('');
   const [availableCount, setAvailableCount] = useState(0);
   const [loadingSetup, setLoadingSetup] = useState(true);
+  const [restoringQuiz, setRestoringQuiz] = useState(true);
   const [startingQuiz, setStartingQuiz] = useState(false);
 
   // Active Quiz state
@@ -55,7 +56,11 @@ export default function PracticePage() {
   const [secondsLeft, setSecondsLeft] = useState(null);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const [submittingQuiz, setSubmittingQuiz] = useState(false);
+  const [progressSaveStatus, setProgressSaveStatus] = useState('saved');
+  const [progressReady, setProgressReady] = useState(false);
   const hasAutoSubmitted = useRef(false);
+  const progressSaveVersion = useRef(0);
+  const progressSaveRequest = useRef(Promise.resolve());
 
   // Load streams
   useEffect(() => {
@@ -70,6 +75,32 @@ export default function PracticePage() {
       })
       .catch((err) => toast.error(getErrorMessage(err)))
       .finally(() => setLoadingSetup(false));
+  }, []);
+
+  useEffect(() => {
+    api
+      .get('/quiz/resume')
+      .then(({ data }) => {
+        if (!data.attempt) return;
+        if (!data.questions?.length) {
+          toast.error('Your saved quiz has no available questions. Please start a new quiz.');
+          return;
+        }
+
+        setAttempt(data.attempt);
+        setQuestions(data.questions);
+        setCurrentIndex(data.attempt.currentQuestionIndex || 0);
+        setAnswers(data.answers || {});
+        setSecondsLeft(data.attempt.remainingTimeSeconds);
+        setSelectedStream(data.attempt.stream?._id || '');
+        setSelectedSubject(data.attempt.subject?._id || '');
+        setSelectedLesson(data.attempt.lesson?._id || '');
+        setProgressReady(true);
+        hasAutoSubmitted.current = false;
+        toast.info('Your unfinished quiz has been restored.');
+      })
+      .catch((err) => toast.error(getErrorMessage(err)))
+      .finally(() => setRestoringQuiz(false));
   }, []);
 
   // Load subjects when stream changes
@@ -164,6 +195,40 @@ export default function PracticePage() {
     return () => clearInterval(timer);
   }, [attempt, secondsLeft, handleSubmitQuiz, toast]);
 
+  useEffect(() => {
+    if (!attempt || !progressReady || !questions.length || submittingQuiz) return;
+
+    const version = ++progressSaveVersion.current;
+    setProgressSaveStatus('saving');
+    const timer = setTimeout(() => {
+      const progress = {
+        currentQuestionIndex: currentIndex,
+        answers: questions.map((question) => ({
+          questionId: question._id,
+          selectedOption:
+            answers[question._id] !== undefined ? answers[question._id] : null,
+        })),
+      };
+
+      progressSaveRequest.current = progressSaveRequest.current
+        .catch(() => {})
+        .then(() => api.put(`/quiz/progress/${attempt._id}`, progress));
+      progressSaveRequest.current
+        .then(() => {
+          if (progressSaveVersion.current === version) {
+            setProgressSaveStatus('saved');
+          }
+        })
+        .catch(() => {
+          if (progressSaveVersion.current === version) {
+            setProgressSaveStatus('error');
+          }
+        });
+    }, 400);
+
+    return () => clearTimeout(timer);
+  }, [attempt, answers, currentIndex, questions, progressReady, submittingQuiz]);
+
   const handleStartQuiz = async (e) => {
     e.preventDefault();
     if (!selectedStream || !selectedSubject) {
@@ -196,6 +261,8 @@ export default function PracticePage() {
       } else {
         setSecondsLeft(null);
       }
+      setProgressReady(true);
+      setProgressSaveStatus('saving');
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
@@ -203,7 +270,7 @@ export default function PracticePage() {
     }
   };
 
-  if (loadingSetup) return <LoadingSpinner label="Loading quiz setup..." />;
+  if (loadingSetup || restoringQuiz) return <LoadingSpinner label="Loading quiz setup..." />;
 
   // Active Quiz View
   if (attempt && questions.length > 0) {
@@ -268,6 +335,22 @@ export default function PracticePage() {
                   Difficulty: {currentQ.difficulty}
                 </span>
               </div>
+              <p
+                className={`mb-3 text-xs ${
+                  progressSaveStatus === 'error'
+                    ? 'text-rose-600'
+                    : progressSaveStatus === 'saving'
+                      ? 'text-slate-500'
+                      : 'text-teal-700'
+                }`}
+                role="status"
+              >
+                {progressSaveStatus === 'error'
+                  ? 'Could not save your progress. Make another selection to retry.'
+                  : progressSaveStatus === 'saving'
+                    ? 'Saving your progress...'
+                    : 'Progress saved'}
+              </p>
 
               <div className="text-base sm:text-lg font-medium text-slate-900 leading-relaxed">
                 <MathText text={currentQ.questionText} />

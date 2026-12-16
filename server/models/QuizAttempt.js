@@ -51,6 +51,11 @@ const quizAttemptSchema = new mongoose.Schema(
       },
     ],
     selectedAnswers: [selectedAnswerSchema],
+    currentQuestionIndex: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
     totalQuestions: {
       type: Number,
       required: true,

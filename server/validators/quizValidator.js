@@ -1,4 +1,4 @@
-const { body } = require('express-validator');
+const { body, param } = require('express-validator');
 
 const startQuizValidator = [
   body('stream')
@@ -37,4 +37,28 @@ const submitQuizValidator = [
     .withMessage('Answers must be an array'),
 ];
 
-module.exports = { startQuizValidator, submitQuizValidator };
+const saveQuizProgressValidator = [
+  param('id').isMongoId().withMessage('Invalid attempt ID'),
+  body('currentQuestionIndex')
+    .isInt({ min: 0 })
+    .withMessage('Current question index must be a non-negative integer'),
+  body('answers')
+    .isArray()
+    .withMessage('Answers must be an array'),
+  body('answers.*.questionId')
+    .isMongoId()
+    .withMessage('Invalid question ID'),
+  body('answers.*.selectedOption')
+    .exists()
+    .withMessage('Selected option is required')
+    .bail()
+    .optional({ nullable: true })
+    .isInt({ min: 0, max: 3 })
+    .withMessage('Selected option must be between 0 and 3'),
+];
+
+module.exports = {
+  startQuizValidator,
+  submitQuizValidator,
+  saveQuizProgressValidator,
+};

@@ -190,6 +190,73 @@ describe('A/L MCQ Platform API Integration Tests', () => {
     assert.equal(startRes.data.questions[0].explanation, undefined);
     attemptId = startRes.data.attempt._id;
 
+    const emptyResumeRes = await request('GET', '/api/quiz/resume', {
+      cookie: studentCookie,
+    });
+    assert.equal(emptyResumeRes.status, 200);
+    assert.equal(emptyResumeRes.data.attempt._id, attemptId);
+    assert.deepEqual(emptyResumeRes.data.answers, {});
+    assert.equal(emptyResumeRes.data.questions[0].correctAnswer, undefined);
+
+    const saveProgressRes = await request('PUT', `/api/quiz/progress/${attemptId}`, {
+      cookie: studentCookie,
+      body: {
+        currentQuestionIndex: 0,
+        answers: [{ questionId, selectedOption: 1 }],
+      },
+    });
+    assert.equal(saveProgressRes.status, 200);
+
+    const resumeRes = await request('GET', '/api/quiz/resume', {
+      cookie: studentCookie,
+    });
+    assert.equal(resumeRes.data.answers[questionId], 1);
+    assert.equal(resumeRes.data.questions[0].explanation, undefined);
+
+    const clearProgressRes = await request(
+      'PUT',
+      `/api/quiz/progress/${attemptId}`,
+      {
+        cookie: studentCookie,
+        body: {
+          currentQuestionIndex: 0,
+          answers: [{ questionId, selectedOption: null }],
+        },
+      },
+    );
+    assert.equal(clearProgressRes.status, 200);
+
+    const clearedResumeRes = await request('GET', '/api/quiz/resume', {
+      cookie: studentCookie,
+    });
+    assert.deepEqual(clearedResumeRes.data.answers, {});
+
+    const restoreAnswerRes = await request(
+      'PUT',
+      `/api/quiz/progress/${attemptId}`,
+      {
+        cookie: studentCookie,
+        body: {
+          currentQuestionIndex: 0,
+          answers: [{ questionId, selectedOption: 1 }],
+        },
+      },
+    );
+    assert.equal(restoreAnswerRes.status, 200);
+
+    const forbiddenProgressRes = await request(
+      'PUT',
+      `/api/quiz/progress/${attemptId}`,
+      {
+        cookie: otherStudentCookie,
+        body: {
+          currentQuestionIndex: 0,
+          answers: [{ questionId, selectedOption: 0 }],
+        },
+      },
+    );
+    assert.equal(forbiddenProgressRes.status, 403);
+
     // Submit quiz
     const submitRes = await request('POST', '/api/quiz/submit', {
       cookie: studentCookie,
@@ -201,6 +268,12 @@ describe('A/L MCQ Platform API Integration Tests', () => {
     assert.equal(submitRes.status, 200);
     assert.equal(submitRes.data.summary.correctCount, 1);
     assert.equal(submitRes.data.summary.percentage, 100);
+
+    const completedResumeRes = await request('GET', '/api/quiz/resume', {
+      cookie: studentCookie,
+    });
+    assert.equal(completedResumeRes.status, 200);
+    assert.equal(completedResumeRes.data.attempt, null);
 
     // Duplicate submission blocked
     const dupSubmitRes = await request('POST', '/api/quiz/submit', {
